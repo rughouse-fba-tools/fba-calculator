@@ -350,10 +350,10 @@ hr.rule{ border:none; border-top:1px solid var(--border); margin:14px 0; }
         </div>
         <div class="small-hint">这里仅设置基础仓储费之外的额外附加费；选择“不适用 / 豁免”时，基础仓储费仍正常计算。附加费仅适用于满足Amazon条件的专业卖家，且只对库龄超过30天的库存计收；具体仓储利用率请以FBA Dashboard为准。</div>
         <div class="field-row two">
-          <div><label>预计退货率 <span class="unit">%</span></label><input id="refundpct" type="number" value="0" step="0.5"></div>
+          <div><label>每单退货损失金额 <span class="unit">$/单</span></label><input id="returnLossUsd" type="number" value="0" min="0" step="0.1"></div>
           <div><label>Coupon费用率 <span class="unit">%</span></label><input id="couponpct" type="number" value="0" step="0.5"></div>
         </div>
-        <div class="small-hint">退货率：按预期比例扣减到手利润（视为整单损失）。Coupon费用率：按比例折减到手售价，再计算佣金与利润。均为手填假设，可按实际情况调整。</div>
+        <div class="small-hint">每单退货损失金额：请填写已将退货率、退货处理费、不可售损耗等摊销到每个销售订单后的平均USD损失，系统会直接从单件利润中扣除。Coupon费用率按比例折减到手售价后，再计算佣金与利润。</div>
       </div>
 
       <div class="card">
@@ -465,6 +465,7 @@ hr.rule{ border:none; border-top:1px solid var(--border); margin:14px 0; }
         <div class="stat-line"><span class="k">佣金税率</span><span class="v" id="rReferralPct">15%</span></div>
         <div class="stat-line"><span class="k">采购成本（折USD）</span><span class="v" id="rCogsUsd">$0.00</span></div>
         <div class="stat-line"><span class="k">头程运费（折USD）</span><span class="v" id="rFreightUsd">$0.00</span></div>
+        <div class="stat-line"><span class="k">每单退货损失（手动）</span><span class="v" id="rReturnLoss">$0.00</span></div>
 
         <div class="margin-cards seven">
           <div class="margin-card" id="card-default_sea">
@@ -505,7 +506,7 @@ hr.rule{ border:none; border-top:1px solid var(--border); margin:14px 0; }
         </div>
 
         <div class="foot-note">
-          数据口径：<b>2026-01-15</b>起生效的美国站FBA配送费，已按<b>1st-zzz.github.io</b>与<b>ricky940910.github.io</b>两个独立工具三产品交叉验证一致。仓储基础费按Amazon官方自然月口径计算：非危险品Standard-size为1–9月$0.78/ft³、10–12月$2.40/ft³，Oversize为$0.56/$1.40；危险品Standard-size为$0.99/$3.63，Oversize为$0.78/$2.43。仓储利用率附加费仅在选择“适用”时，按库龄超过30天库存占比计入。入库配置费按东西部区间中点估算；Extra-large尺寸入库费官方数据缺失，按0处理。<b>美西空运按¥60/kg、体积重÷6000估算</b>。<b>公司自有-快船海卡/普船海派两个AGL渠道由亚马逊全球物流统一入仓，不产生独立的入库配置服务费</b>，其余渠道均需计入。<b>Coupon费用率</b>按比例折减到手售价后再计佣金；<b>预计退货率</b>按整单利润的期望损失折减（简化估算，未拆分退货处理费/FBA退款手续费等细项）。
+          数据口径：<b>2026-01-15</b>起生效的美国站FBA配送费，已按<b>1st-zzz.github.io</b>与<b>ricky940910.github.io</b>两个独立工具三产品交叉验证一致。仓储基础费按Amazon官方自然月口径计算：非危险品Standard-size为1–9月$0.78/ft³、10–12月$2.40/ft³，Oversize为$0.56/$1.40；危险品Standard-size为$0.99/$3.63，Oversize为$0.78/$2.43。仓储利用率附加费仅在选择“适用”时，按库龄超过30天库存占比计入。入库配置费按东西部区间中点估算；Extra-large尺寸入库费官方数据缺失，按0处理。<b>美西空运按¥60/kg、体积重÷6000估算</b>。<b>公司自有-快船海卡/普船海派两个AGL渠道由亚马逊全球物流统一入仓，不产生独立的入库配置服务费</b>，其余渠道均需计入。<b>Coupon费用率</b>按比例折减到手售价后再计佣金；<b>每单退货损失金额</b>为手动填写的摊销后平均USD损失，直接从每件利润中扣除。
         </div>
       </div>
     </div>
@@ -725,7 +726,7 @@ function calc(){
   const storageSurchargeMode = document.getElementById('storageSurchargeMode').value;
   const storageAgedPct = Math.min(1, Math.max(0, (+document.getElementById('storageAgedPct').value || 0)/100));
   const fuelPct = (+document.getElementById('fuel').value)/100;
-  const refundPct = (+document.getElementById('refundpct').value)/100;
+  const returnLossUsd = Math.max(0, +document.getElementById('returnLossUsd').value || 0);
   const couponPct = (+document.getElementById('couponpct').value)/100;
   const cat = activeVal('catToggle'), season = activeVal('seasonToggle');
   const storageSeason = activeVal('storageSeasonToggle');
@@ -825,7 +826,7 @@ function calc(){
     const freightUsd = freightUsdFor(mode);
     const netRev = effPrice*(1-referralPct);
     const profitBeforeAd = netRev - fbaTotalFor(mode) - cogsUsd - freightUsd;
-    const profit = (profitBeforeAd - price*adPct) * (1-refundPct); // 退货率按整单损失预期值折减
+    const profit = profitBeforeAd - price*adPct - returnLossUsd; // 手动填写的每单退货损失直接扣减
     return { pct: profit/price, amt: profit, freightUsd };
   }
 
@@ -859,6 +860,7 @@ function calc(){
   document.getElementById('rReferralPct').textContent = (referralPct*100).toFixed(0)+'%';
   document.getElementById('rCogsUsd').textContent = '$'+cogsUsd.toFixed(2);
   document.getElementById('rFreightUsd').textContent = '$'+main.freightUsd.toFixed(2);
+  document.getElementById('rReturnLoss').textContent = '$'+returnLossUsd.toFixed(2);
 
   const sortedBoxEdges = [boxL,boxW,boxH].sort((a,b)=>b-a);
   const cartonLengthPlusGirth = sortedBoxEdges[0]+2*(sortedBoxEdges[1]+sortedBoxEdges[2]);
